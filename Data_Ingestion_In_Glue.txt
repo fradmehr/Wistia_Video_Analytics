@@ -1,0 +1,47 @@
+import requests
+import csv
+import boto3
+from io import StringIO
+
+# ---------------
+# CONFIG - EDIT
+# ---------------
+API_TOKEN = "0323ade64e13f79821bdc0f2a9410d9ec3873aa9df01f8a4a54d4e0f3dd2e6b4"
+API_URL = "https://api.wistia.com/v1/medias.json"
+
+S3_BUCKET = "wistia-api-output"            # your bucket
+S3_KEY = "medias/wistia_medias.csv"        # output path
+# ---------------
+
+# 1. Call API
+headers = {"Authorization": f"Bearer {API_TOKEN}"}
+response = requests.get(API_URL, headers=headers)
+
+if response.status_code != 200:
+    raise Exception(f"API Error {response.status_code}: {response.text}")
+
+data = response.json()
+
+# 2. Convert JSON → CSV
+all_keys = set()
+for item in data:
+    all_keys.update(item.keys())
+all_keys = sorted(all_keys)
+
+csv_buffer = StringIO()
+writer = csv.DictWriter(csv_buffer, fieldnames=all_keys)
+writer.writeheader()
+
+for item in data:
+    writer.writerow(item)
+
+# 3. Upload CSV to S3
+s3 = boto3.client("s3")
+s3.put_object(
+    Bucket=S3_BUCKET,
+    Key=S3_KEY,
+    Body=csv_buffer.getvalue(),
+    ContentType="text/csv"
+)
+
+print(f"✔ SUCCESS: Wrote file to s3://{S3_BUCKET}/{S3_KEY}")
